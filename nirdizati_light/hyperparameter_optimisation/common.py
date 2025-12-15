@@ -138,6 +138,11 @@ def _get_space(model_type) -> dict:
         #     # 'ccp_alpha': 0.,
         #     # 'max_samples': None
         # }
+    elif model_type == ClassificationMethods.LOGREG.value:
+        return {
+            'C': hp.loguniform('C', np.log(1e-5), np.log(1e5)),
+            'max_iter': 1000
+        }
     else:
         raise Exception('Unsupported model_type')
 

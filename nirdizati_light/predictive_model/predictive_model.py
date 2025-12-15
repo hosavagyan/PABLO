@@ -1,6 +1,7 @@
 import logging
 
 #import tensorflow as tf
+from networkx import config
 import numpy as np
 #import tensorflow.python.keras.models
 from hyperopt import STATUS_OK, STATUS_FAIL
@@ -16,6 +17,7 @@ from xgboost import XGBClassifier,XGBRegressor
 import pandas as pd
 from nirdizati_light.evaluation.common import evaluate_classifier, evaluate_regressor
 from nirdizati_light.predictive_model.common import ClassificationMethods, RegressionMethods, get_tensor, shape_label_df
+from sklearn.linear_model import LogisticRegression
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +145,8 @@ class PredictiveModel:
             else:
                 model.compile(loss={'output': 'binary_crossentropy'}, optimizer=config['optimizer'])
             model.summary()
-
+        elif self.model_type == ClassificationMethods.LOGREG.value:
+            model = LogisticRegression(**config)
         else:
             raise Exception('unsupported model_type')
         return model

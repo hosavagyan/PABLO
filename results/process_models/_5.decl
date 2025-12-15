@@ -1,0 +1,26 @@
+activity ER Triage
+activity LacticAcid
+activity IV Liquid
+activity Admission IC
+activity Admission NC
+activity Release A
+activity IV Antibiotics
+activity ER Registration
+activity ER Sepsis Triage
+activity Leucocytes
+activity CRP
+Existence1[ER Triage] | |
+Absence2[ER Triage] | |
+Exactly1[ER Triage] | |
+Existence1[ER Registration] | |
+Absence2[ER Registration] | |
+Exactly1[ER Registration] | |
+Init[ER Registration] | |
+Responded Existence[ER Triage, ER Registration] | | |
+Responded Existence[ER Registration, ER Triage] | | |
+Response[ER Registration, ER Triage] | | |
+Alternate Response[ER Registration, ER Triage] | | |
+Chain Response[ER Registration, ER Triage] | | |
+Precedence[ER Registration, ER Triage] | | |
+Alternate Precedence[ER Registration, ER Triage] | | |
+Chain Precedence[ER Registration, ER Triage] | | |

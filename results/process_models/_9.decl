@@ -1,0 +1,72 @@
+activity Admission NC
+activity other
+activity ER Triage
+activity Release A
+activity LacticAcid
+activity Release D
+activity ER Sepsis Triage
+activity CRP
+activity ER Registration
+activity Admission IC
+activity IV Liquid
+activity Leucocytes
+activity Release B
+activity IV Antibiotics
+Existence1[ER Triage] | |
+Absence2[ER Triage] | |
+Exactly1[ER Triage] | |
+Existence1[ER Registration] | |
+Absence2[ER Registration] | |
+Exactly1[ER Registration] | |
+Init[ER Registration] | |
+Existence1[ER Sepsis Triage] | |
+Absence2[ER Sepsis Triage] | |
+Exactly1[ER Sepsis Triage] | |
+Existence1[Leucocytes] | |
+Existence1[CRP] | |
+Responded Existence[ER Registration, ER Triage] | | |
+Responded Existence[ER Triage, ER Registration] | | |
+Response[ER Registration, ER Triage] | | |
+Alternate Response[ER Registration, ER Triage] | | |
+Chain Response[ER Registration, ER Triage] | | |
+Precedence[ER Registration, ER Triage] | | |
+Alternate Precedence[ER Registration, ER Triage] | | |
+Chain Precedence[ER Registration, ER Triage] | | |
+Responded Existence[ER Registration, ER Sepsis Triage] | | |
+Responded Existence[ER Sepsis Triage, ER Registration] | | |
+Response[ER Registration, ER Sepsis Triage] | | |
+Alternate Response[ER Registration, ER Sepsis Triage] | | |
+Precedence[ER Registration, ER Sepsis Triage] | | |
+Alternate Precedence[ER Registration, ER Sepsis Triage] | | |
+Responded Existence[ER Sepsis Triage, ER Triage] | | |
+Responded Existence[ER Triage, ER Sepsis Triage] | | |
+Response[ER Triage, ER Sepsis Triage] | | |
+Alternate Response[ER Triage, ER Sepsis Triage] | | |
+Precedence[ER Triage, ER Sepsis Triage] | | |
+Alternate Precedence[ER Triage, ER Sepsis Triage] | | |
+Responded Existence[ER Registration, Leucocytes] | | |
+Responded Existence[Leucocytes, ER Registration] | | |
+Response[ER Registration, Leucocytes] | | |
+Alternate Response[ER Registration, Leucocytes] | | |
+Precedence[ER Registration, Leucocytes] | | |
+Responded Existence[Leucocytes, ER Triage] | | |
+Responded Existence[ER Triage, Leucocytes] | | |
+Response[ER Triage, Leucocytes] | | |
+Alternate Response[ER Triage, Leucocytes] | | |
+Precedence[ER Triage, Leucocytes] | | |
+Responded Existence[Leucocytes, ER Sepsis Triage] | | |
+Responded Existence[ER Sepsis Triage, Leucocytes] | | |
+Responded Existence[ER Registration, CRP] | | |
+Responded Existence[CRP, ER Registration] | | |
+Response[ER Registration, CRP] | | |
+Alternate Response[ER Registration, CRP] | | |
+Precedence[ER Registration, CRP] | | |
+Responded Existence[ER Triage, CRP] | | |
+Responded Existence[CRP, ER Triage] | | |
+Response[ER Triage, CRP] | | |
+Alternate Response[ER Triage, CRP] | | |
+Precedence[ER Triage, CRP] | | |
+Responded Existence[Leucocytes, CRP] | | |
+Responded Existence[CRP, Leucocytes] | | |
+Responded Existence[ER Sepsis Triage, CRP] | | |
+Responded Existence[CRP, ER Sepsis Triage] | | |

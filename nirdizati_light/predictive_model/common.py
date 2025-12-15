@@ -15,7 +15,7 @@ class ClassificationMethods(Enum):
     MLP = 'mlp'
     SVM = 'svc'
     DT = 'DecisionTree'
-
+    LOGREG = "LOGREG"
 
 class RegressionMethods(Enum):
     RANDOM_FOREST = 'randomForestRegressor'

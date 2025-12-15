@@ -1,0 +1,155 @@
+
+        digraph G {
+            splines=line;
+            nodesep=0.1;
+            ranksep=.22;
+            rankdir=LR;
+            margin=0.0;
+            
+            node [margin="0.03" penwidth="0.5" width=.1, height=.1];
+            edge [arrowsize=.4 penwidth="0.3"]
+
+            node3 [margin="0" shape=none label=<<table border="0">
+                    
+                    <tr>
+                            <td><img src="C:\Users\Hovsep\AppData\Local\Temp\node3_48692.svg"/></td>
+                    </tr>
+                    </table>>]
+	node8 [margin="0" shape=none label=<<table border="0">
+                    
+                    <tr>
+                            <td><img src="C:\Users\Hovsep\AppData\Local\Temp\node8_48692.svg"/></td>
+                    </tr>
+                    </table>>]
+	node6 [margin="0" shape=none label=<<table border="0">
+                    
+                    <tr>
+                            <td><img src="C:\Users\Hovsep\AppData\Local\Temp\node6_48692.svg"/></td>
+                    </tr>
+                    </table>>]
+	node2 [margin="0" shape=none label=<<table border="0">
+                    
+                    <tr>
+                            <td><img src="C:\Users\Hovsep\AppData\Local\Temp\node2_48692.svg"/></td>
+                    </tr>
+                    </table>>]
+	node1 [margin="0" shape=none label=<<table border="0">
+                    
+                    <tr>
+                            <td><img src="C:\Users\Hovsep\AppData\Local\Temp\node1_48692.svg"/></td>
+                    </tr>
+                    </table>>]
+	node0 [margin="0" shape=none label=<<table border="0">
+                    
+                    <tr>
+                            <td><img src="C:\Users\Hovsep\AppData\Local\Temp\node0_48692.svg"/></td>
+                    </tr>
+                    </table>>]
+            node3 -> leaf4 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	node3 -> leaf5 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	
+                    {
+                        rank=same;
+                        leaf4 -> leaf5 [style=invis]
+                    }
+                    
+	node8 -> leaf9 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	node8 -> leaf10 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	
+                    {
+                        rank=same;
+                        leaf9 -> leaf10 [style=invis]
+                    }
+                    
+	node6 -> leaf7 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	node6 -> node8 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	
+                    {
+                        rank=same;
+                        leaf7 -> node8 [style=invis]
+                    }
+                    
+	node2 -> node3 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	node2 -> node6 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	
+                    {
+                        rank=same;
+                        node3 -> node6 [style=invis]
+                    }
+                    
+	node1 -> node2 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	node1 -> leaf11 [penwidth=0.3 fontname="Arial" color="#444443" label=<> fontcolor="#444443"]
+	
+                    {
+                        rank=same;
+                        node2 -> leaf11 [style=invis]
+                    }
+                    
+	node0 -> node1 [penwidth=0.3 fontname="Arial" color="#444443" label=<  &le;> fontcolor="#444443"]
+	node0 -> leaf12 [penwidth=0.3 fontname="Arial" color="#444443" label=<  &gt;> fontcolor="#444443"]
+	
+                    {
+                        rank=same;
+                        node1 -> leaf12 [style=invis]
+                    }
+                    
+            leaf4 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf4_48692.svg"/></td>
+                </tr>
+                </table>>]
+	leaf5 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf5_48692.svg"/></td>
+                </tr>
+                </table>>]
+	leaf7 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf7_48692.svg"/></td>
+                </tr>
+                </table>>]
+	leaf9 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf9_48692.svg"/></td>
+                </tr>
+                </table>>]
+	leaf10 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf10_48692.svg"/></td>
+                </tr>
+                </table>>]
+	leaf11 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf11_48692.svg"/></td>
+                </tr>
+                </table>>]
+	leaf12 [margin="0" shape=box penwidth="0" color="#444443" label=<<table border="0" CELLBORDER="0">
+                
+                <tr>
+                        <td><img src="C:\Users\Hovsep\AppData\Local\Temp\leaf12_48692.svg"/></td>
+                </tr>
+                </table>>]
+
+            
+                    subgraph cluster_legend {
+                        style=invis;
+                        legend [penwidth="0" margin="0" shape=box margin="0.03" width=.1, height=.1 label=<
+                        
+                <table border="0" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td border="0" cellspacing="0" cellpadding="0"><img src="C:\Users\Hovsep\AppData\Local\Temp\legend_48692.svg"/></td>
+                    </tr>
+                </table>
+                
+                        >]
+                    }
+                    
+            
+        }
+            

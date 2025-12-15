@@ -1,3 +1,5 @@
+import matplotlib
+matplotlib.use('Agg')
 import logging
 import warnings
 import os
@@ -28,7 +30,8 @@ from nirdizati_light.pattern_discovery.utils.Alignment_Check import alignment_ch
 import itertools
 import shutil
 logger = logging.getLogger(__name__)
-warnings.filterwarnings("ignore", category=UserWarning)
+# warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore")
 import category_encoders as ce
 
 def dict_mean(dict_list):
@@ -41,7 +44,7 @@ def dict_mean(dict_list):
 def run_simple_pipeline(CONF=None, dataset_name=None):
     random.seed(CONF['seed'])
     np.random.seed(CONF['seed'])
-    dataset = CONF['data'].rpartition('/')[0].replace('datasets/','')
+    dataset = dataset_name
 
     dataset_confs = DatasetConfs(dataset_name=dataset, where_is_the_file=CONF['data'])
 
@@ -236,9 +239,10 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 update_test_X = pd.merge(synth_df_subset, test_X, on='trace_id', how='left')
                 update_test_X = update_test_X.dropna()
                 update_test_X['label'] = update_test_X['label'].map(int)
-
+#CHANGES ARE ADDED FROM HERE
+                SURROGATE_METHOD = ClassificationMethods.LOGREG
                 DT_CONF = CONF.copy()
-                DT_CONF['predictive_model'] = ClassificationMethods.DT.value
+                DT_CONF['predictive_model'] = SURROGATE_METHOD.value
                 DT_CONF['hyperparameter_optimisation_target'] = HyperoptTarget.F1.value
                 glass_box = PredictiveModel(DT_CONF, DT_CONF['predictive_model'], update_train_X, update_test_X)
                 if DT_CONF['hyperparameter_optimisation']:
@@ -282,21 +286,21 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 real_evaluate_glassbox = evaluate_classifier(actual, global_preds.astype(int), global_probs)
                 global_fidelity = pred_evaluate_glassbox['accuracy'] if pred_evaluate_glassbox['accuracy'] > real_evaluate_glassbox['accuracy'] else real_evaluate_glassbox['accuracy']
                 print('Global fidelity', global_fidelity)
-                DT_CONF = CONF.copy()
-                DT_CONF['predictive_model'] = ClassificationMethods.DT.value
-                DT_CONF['hyperparameter_optimisation_target'] = HyperoptTarget.F1.value
+                VIZ_CONF = CONF.copy()
+                VIZ_CONF['predictive_model'] = ClassificationMethods.DT.value
+                VIZ_CONF['hyperparameter_optimisation_target'] = HyperoptTarget.F1.value
 
-                glass_box = PredictiveModel(DT_CONF, DT_CONF['predictive_model'], update_train_X, update_test_X)
-                if DT_CONF['hyperparameter_optimisation']:
-                    glass_box.model, glass_box.config = retrieve_best_model(
-                        glass_box,
-                        DT_CONF['predictive_model'],
+                glass_box_viz = PredictiveModel(VIZ_CONF, VIZ_CONF['predictive_model'], update_train_X, update_test_X)
+                if VIZ_CONF['hyperparameter_optimisation']:
+                    glass_box_viz.model, glass_box_viz.config = retrieve_best_model(
+                        glass_box_viz,
+                        VIZ_CONF['predictive_model'],
                         max_evaluations=CONF['hyperparameter_optimisation_epochs'],
-                        target=DT_CONF['hyperparameter_optimisation_target'], seed=DT_CONF['seed']
+                        target=VIZ_CONF['hyperparameter_optimisation_target'], seed=VIZ_CONF['seed']
                     )
 
                 if (local_fidelity > 0.9)  |  (global_fidelity > 0.8):
-                    viz = dtreeviz.model(glass_box.model,
+                    viz = dtreeviz.model(glass_box_viz.model,
                                          drop_columns(update_train_X),
                                          update_train_X['label'],
                                          feature_names=drop_columns(update_train_X).columns,
@@ -420,6 +424,9 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 results['pareto_only'] = False
             results['extension_step'] = max_extension_step
             results['seed'] = CONF['seed']
+            #NEWLY ADDED
+            results['surrogate_model'] = DT_CONF['predictive_model']
+            #----------
             res_df = pd.DataFrame(results, index=[0])
 
             if not os.path.isfile(output_path + '%s_results_impressed.csv' % (dataset)):
@@ -435,6 +442,9 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 x_eval['pareto_only'] = False
             x_eval['local_fidelity'] = local_fidelity
             x_eval['global_fidelity'] = global_fidelity
+            #NEWLY ADDED
+            x_eval['surrogate_model'] = DT_CONF['predictive_model']
+            #----------
             x_eval = pd.DataFrame(x_eval, index=[0])
             filename_results = output_path + 'cf_eval_%s_impressed_%s.csv' % (dataset, impressed_pipeline)
             if not os.path.isfile(filename_results):
@@ -448,18 +458,19 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
 
 if __name__ == '__main__':
     dataset_list = {
-        'bpic2012_O_ACCEPTED-COMPLETE':[20,25,30,35],
-        'bpic2012_O_CANCELLED-COMPLETE':[20,25,30,35],
-        'bpic2012_O_DECLINED-COMPLETE':[20,25,30,35],
-         'sepsis_cases_1':[5,9,13,16],
-         'sepsis_cases_2':[5,9,13,16],
-        'sepsis_cases_4':[5,9,13,16],
-         'BPIC17_O_ACCEPTED':[15,20,25,30],
-       'BPIC17_O_CANCELLED':[15,20,25,30],
-       'BPIC17_O_REFUSED':[15,20,25,30],
+        # 'bpic2012_O_ACCEPTED-COMPLETE': [20] #[20,25,30,35],
+        # 'bpic2012_O_CANCELLED-COMPLETE':[20,25,30,35],
+        # 'bpic2012_O_DECLINED-COMPLETE':[20,25,30,35],
+         'sepsis_cases_1':  [5] #[5,9,13,16],
+        #  'sepsis_cases_2':[5,9,13,16],
+       #  'sepsis_cases_4':[5,9,13,16],
+       #   'BPIC17_O_ACCEPTED':[15,20,25,30],
+       # 'BPIC17_O_CANCELLED':[15,20,25,30],
+       # 'BPIC17_O_REFUSED':[15,20,25,30],
 
     }
-    pipelines = [True,False]
+    pipelines = [True]
+    # pipelines = [True,False]
     for dataset, prefix_lengths in dataset_list.items():
         for prefix_length in prefix_lengths:
             for pipeline in pipelines:
