@@ -286,31 +286,20 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 real_evaluate_glassbox = evaluate_classifier(actual, global_preds.astype(int), global_probs)
                 global_fidelity = pred_evaluate_glassbox['accuracy'] if pred_evaluate_glassbox['accuracy'] > real_evaluate_glassbox['accuracy'] else real_evaluate_glassbox['accuracy']
                 print('Global fidelity', global_fidelity)
-                VIZ_CONF = CONF.copy()
-                VIZ_CONF['predictive_model'] = ClassificationMethods.DT.value
-                VIZ_CONF['hyperparameter_optimisation_target'] = HyperoptTarget.F1.value
 
-                glass_box_viz = PredictiveModel(VIZ_CONF, VIZ_CONF['predictive_model'], update_train_X, update_test_X)
-                if VIZ_CONF['hyperparameter_optimisation']:
-                    glass_box_viz.model, glass_box_viz.config = retrieve_best_model(
-                        glass_box_viz,
-                        VIZ_CONF['predictive_model'],
-                        max_evaluations=CONF['hyperparameter_optimisation_epochs'],
-                        target=VIZ_CONF['hyperparameter_optimisation_target'], seed=VIZ_CONF['seed']
-                    )
+                if (local_fidelity > 0.9) | (global_fidelity > 0.8):
+                    if DT_CONF['predictive_model'] == ClassificationMethods.DT.value:
+                        viz = dtreeviz.model(glass_box.model,
+                                             drop_columns(update_train_X),
+                                             update_train_X['label'],
+                                             feature_names=drop_columns(update_train_X).columns,
+                                             class_names=['false', 'true'],
 
-                if (local_fidelity > 0.9)  |  (global_fidelity > 0.8):
-                    viz = dtreeviz.model(glass_box_viz.model,
-                                         drop_columns(update_train_X),
-                                         update_train_X['label'],
-                                         feature_names=drop_columns(update_train_X).columns,
-                                         class_names=['false', 'true'],
-
-                                         )
-                    v = viz.view(orientation="LR", scale=2, label_fontsize=5.5)
-                    v.save(
-                        output_path + 'decision_trees' + '/' + '%s_impressed_encoding_%s_%s' % (
-                            dataset, case_id, CONF['prefix_length']) + '.svg')
+                                             )
+                        v = viz.view(orientation="LR", scale=2, label_fontsize=5.5)
+                        v.save(
+                            output_path + 'decision_trees' + '/' + '%s_impressed_encoding_%s_%s' % (
+                                dataset, case_id, CONF['prefix_length']) + '.svg')
 
                 shutil.rmtree(discovery_path)
             else:
