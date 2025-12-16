@@ -6,6 +6,7 @@ import os
 import numpy as np
 import pandas as pd
 import pm4py
+import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from nirdizati_light.encoding.common import get_encoded_df, EncodingType
 from nirdizati_light.encoding.constants import TaskGenerationType, PrefixLengthStrategy, EncodingTypeAttribute
@@ -39,6 +40,63 @@ def dict_mean(dict_list):
     for key in dict_list[0].keys():
         mean_dict[key] = sum(d[key] for d in dict_list) / len(dict_list)
     return mean_dict
+
+def explain_logreg_case(glass_box, train_df, factual_trace_id, output_dir, prefix_length, top_k=10):
+    """
+    Build a local explanation for one case using the Logistic Regression surrogate.
+
+    - glass_box: PredictiveModel instance with model = fitted LogisticRegression
+    - train_df:  DataFrame containing the case to explain (must have 'trace_id' and feature columns)
+    - factual_trace_id: the case_id we are explaining
+    """
+    # Only handle binary LR for now
+    if not hasattr(glass_box.model, "coef_") or glass_box.model.coef_.shape[0] != 1:
+        return  # guardrail
+
+    # Features (use the features the model was trained on)
+    feature_cols = glass_box.train_df.columns
+
+    # Row for the factual case
+    # We look for the trace_id in the provided dataframe
+    if 'trace_id' not in train_df.columns:
+        print(f"Error: 'trace_id' column not found in the provided dataframe for explanation.")
+        return
+
+    case_rows = train_df.loc[train_df['trace_id'] == factual_trace_id, feature_cols]
+    if case_rows.empty:
+        print(f"Warning: Case {factual_trace_id} not found in the provided dataframe.")
+        return  # nothing to explain
+    
+    case_vec = case_rows.iloc[0].values
+
+    coefs = glass_box.model.coef_[0]
+    contributions = coefs * case_vec  # pattern-wise contribution to logit
+
+    expl_df = pd.DataFrame({
+        "pattern": feature_cols,
+        "coef": coefs,
+        "value": case_vec,
+        "contribution": contributions,
+    })
+    expl_df["abs_contribution"] = expl_df["contribution"].abs()
+    expl_df = expl_df.sort_values("abs_contribution", ascending=False).head(top_k)
+
+    os.makedirs(output_dir, exist_ok=True)
+    base_name = f"logreg_explanation_{factual_trace_id}_prefix_{prefix_length}"
+
+    # Save as CSV
+    csv_path = os.path.join(output_dir, base_name + ".csv")
+    expl_df.to_csv(csv_path, index=False)
+    print(f"Saved Logistic Regression explanation to INNER: {csv_path} ")
+    # Optional bar plot
+    plt.figure(figsize=(8, 4))
+    plt.barh(expl_df["pattern"], expl_df["contribution"])
+    plt.gca().invert_yaxis()
+    plt.xlabel("Contribution to logit")
+    plt.tight_layout()
+    png_path = os.path.join(output_dir, base_name + ".png")
+    plt.savefig(png_path)
+    plt.close()
 
 
 def run_simple_pipeline(CONF=None, dataset_name=None):
@@ -239,7 +297,7 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 update_test_X = pd.merge(synth_df_subset, test_X, on='trace_id', how='left')
                 update_test_X = update_test_X.dropna()
                 update_test_X['label'] = update_test_X['label'].map(int)
-#CHANGES ARE ADDED FROM HERE
+                #CHANGES ARE ADDED FROM HERE
                 SURROGATE_METHOD = ClassificationMethods.LOGREG
                 DT_CONF = CONF.copy()
                 DT_CONF['predictive_model'] = SURROGATE_METHOD.value
@@ -277,6 +335,7 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
 
                 update_impressed_test_df.dropna(inplace=True)
                 update_impressed_test_df = update_impressed_test_df.rename(columns=dict_values)
+                test_df_for_explanation = update_impressed_test_df.copy()
                 update_impressed_test_df = update_impressed_test_df[(drop_columns(update_test_X).columns)]
                 global_preds = glass_box.model.predict(update_impressed_test_df)
                 global_probs = glass_box.model.predict_proba(update_impressed_test_df)
@@ -286,9 +345,14 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 real_evaluate_glassbox = evaluate_classifier(actual, global_preds.astype(int), global_probs)
                 global_fidelity = pred_evaluate_glassbox['accuracy'] if pred_evaluate_glassbox['accuracy'] > real_evaluate_glassbox['accuracy'] else real_evaluate_glassbox['accuracy']
                 print('Global fidelity', global_fidelity)
-
+                
+                #Adding experimental changes below
+                viz_dir = os.path.join(output_path, 'decision_trees')
+                os.makedirs(viz_dir, exist_ok=True)
+                
                 if (local_fidelity > 0.9) | (global_fidelity > 0.8):
                     if DT_CONF['predictive_model'] == ClassificationMethods.DT.value:
+                        logger.info("GENERATE DECISION TREE EXPLANATIONS") 
                         viz = dtreeviz.model(glass_box.model,
                                              drop_columns(update_train_X),
                                              update_train_X['label'],
@@ -300,7 +364,17 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                         v.save(
                             output_path + 'decision_trees' + '/' + '%s_impressed_encoding_%s_%s' % (
                                 dataset, case_id, CONF['prefix_length']) + '.svg')
-
+                    elif DT_CONF['predictive_model'] == ClassificationMethods.LOGREG.value:
+                        logger.info("GENERATE LOGISTIC REGRESSION EXPLANATIONS")
+                        # our new LR explanation
+                        explain_logreg_case(
+                            glass_box=glass_box,
+                            train_df=test_df_for_explanation,
+                            factual_trace_id=case_id,
+                            output_dir=viz_dir,
+                            prefix_length=CONF['prefix_length'],
+                            top_k=10,
+                        )
                 shutil.rmtree(discovery_path)
             else:
                 max_extension_step = 0
@@ -370,8 +444,8 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
                 global_evaluate_glassbox = evaluate_classifier(predicted, global_preds, global_probs)
 
                 global_fidelity = global_evaluate_glassbox['accuracy']
-                print('Global fidelity', global_fidelity)
 
+                os.makedirs(viz_dir, exist_ok=True)
                 if (local_fidelity > 0.9)  | (global_fidelity > 0.8):
                     viz = dtreeviz.model(glass_box.model,
                                          drop_columns(train),
@@ -417,11 +491,13 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
             results['surrogate_model'] = DT_CONF['predictive_model']
             #----------
             res_df = pd.DataFrame(results, index=[0])
+            
+            surrogate_model_name = DT_CONF['predictive_model']
 
-            if not os.path.isfile(output_path + '%s_results_impressed.csv' % (dataset)):
-                res_df.to_csv(output_path + '%s_results_impressed.csv' % (dataset), index=False)
+            if not os.path.isfile(output_path + '%s_results_impressed_%s.csv' % (dataset, surrogate_model_name)):
+                res_df.to_csv(output_path + '%s_results_impressed_%s.csv' % (dataset, surrogate_model_name), index=False)
             else:
-                res_df.to_csv(output_path + '%s_results_impressed.csv' % (dataset), mode='a', index=False, header=False)
+                res_df.to_csv(output_path + '%s_results_impressed_%s.csv' % (dataset, surrogate_model_name), mode='a', index=False, header=False)
 
             try:
                 x_eval['number_of_patterns'] = Impressed_X.shape[1]
@@ -435,7 +511,7 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
             x_eval['surrogate_model'] = DT_CONF['predictive_model']
             #----------
             x_eval = pd.DataFrame(x_eval, index=[0])
-            filename_results = output_path + 'cf_eval_%s_impressed_%s.csv' % (dataset, impressed_pipeline)
+            filename_results = output_path + 'cf_eval_%s_impressed_%s_%s.csv' % (dataset, impressed_pipeline, surrogate_model_name)
             if not os.path.isfile(filename_results):
                 x_eval.to_csv(filename_results, index=False)
             else:
