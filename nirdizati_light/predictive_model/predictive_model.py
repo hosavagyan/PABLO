@@ -12,6 +12,7 @@ from sklearn.linear_model import SGDClassifier, Perceptron
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.svm import SVC
+from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier,XGBRegressor
 import pandas as pd
 from nirdizati_light.evaluation.common import evaluate_classifier, evaluate_regressor
@@ -93,6 +94,8 @@ class PredictiveModel:
             model = RandomForestClassifier(**config)
         elif self.model_type is ClassificationMethods.DT.value:
             model = DecisionTreeClassifier(**config)
+        elif self.model_type == ClassificationMethods.LR.value:
+            model = LogisticRegression(**config)
         elif self.model_type == ClassificationMethods.KNN.value:
             model = KNeighborsClassifier(**config)
         elif self.model_type == ClassificationMethods.XGBOOST.value:

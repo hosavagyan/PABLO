@@ -189,7 +189,7 @@ def run_simple_pipeline(CONF=None, dataset_name=None):
         else:
             dynamic_cols = [*dataset_confs.activity_col.values()] + [timestamp]
 
-        for x in range(len(test_df_correct.iloc[:30, :])):
+        for x in range(len(test_df_correct.iloc[:3, :])):
             query_instance = test_df_correct.iloc[x, :].to_frame().T
             case_id = query_instance.iloc[0, 0]
             query_instance = query_instance.drop(columns=['trace_id'])
@@ -534,7 +534,7 @@ if __name__ == '__main__':
        #   'bpic2012_O_ACCEPTED-COMPLETE': [20,25,30,35],
        #  'bpic2012_O_CANCELLED-COMPLETE':[20,25,30,35],
        #   'bpic2012_O_DECLINED-COMPLETE':[20,25,30,35],
-        'sepsis_cases_1':[7]#,9,13,16],
+        'sepsis_cases_1':[3]#,9,13,16],
        #  'sepsis_cases_2':[7,9,13,16],
        #  'sepsis_cases_4':[7,9,13,16],
        # 'BPIC17_O_ACCEPTED':[15,20,25,30],

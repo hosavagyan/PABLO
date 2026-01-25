@@ -15,6 +15,7 @@ class ClassificationMethods(Enum):
     MLP = 'mlp'
     SVM = 'svc'
     DT = 'DecisionTree'
+    LR = 'LogisticRegression'
 
 
 class RegressionMethods(Enum):
