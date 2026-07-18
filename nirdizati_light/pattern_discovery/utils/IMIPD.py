@@ -137,7 +137,9 @@ def predictive_measuring_patterns(patterns_data, patient_data, label_class, Core
         x = patient_data[patterns_data['patterns']]
         cat_y_all = patient_data[label_class]
 
-        info_gain = mutual_info_classif(x, cat_y_all, discrete_features=True)
+        # random_state pinned: mutual_info_classif adds tie-breaking noise
+        # internally and defaults to the ambient global NumPy RNG otherwise.
+        info_gain = mutual_info_classif(x, cat_y_all, discrete_features=True, random_state=42)
         patterns_data['Outcome_Interest'] = info_gain.reshape(-1, 1)
 
     elif outcome_type == 'numerical':

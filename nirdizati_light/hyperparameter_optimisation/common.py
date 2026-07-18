@@ -16,7 +16,7 @@ class HyperoptTarget(Enum):
 
 
 def _get_space(model_type) -> dict:
-    if model_type is ClassificationMethods.RANDOM_FOREST.value:
+    if model_type == ClassificationMethods.RANDOM_FOREST.value:
         return {
             'n_estimators': hp.choice('n_estimators', np.arange(150, 1000, dtype=int)),
             'max_depth': scope.int(hp.quniform('max_depth', 4, 30, 1)),
@@ -24,7 +24,7 @@ def _get_space(model_type) -> dict:
             'criterion': hp.choice('criterion',['gini','entropy']),
             'warm_start': True
         }
-    elif model_type is ClassificationMethods.DT.value:
+    elif model_type == ClassificationMethods.DT.value:
         return {
             'max_depth': hp.choice('max_depth', range(1, 6)),
             'max_features': hp.choice('max_features', range(7, 50)),
@@ -33,19 +33,19 @@ def _get_space(model_type) -> dict:
             'min_samples_leaf': hp.choice('min_samples_leaf', range(1, 10)),
 
         }
-    elif model_type is ClassificationMethods.KNN.value:
+    elif model_type == ClassificationMethods.KNN.value:
         return {
             'n_neighbors': hp.choice('n_neighbors', np.arange(1, 20, dtype=int)),
             'weights': hp.choice('weights', ['uniform', 'distance']),
         }
 
-    elif model_type is ClassificationMethods.XGBOOST.value:
+    elif model_type == ClassificationMethods.XGBOOST.value:
         return {
             'n_estimators': hp.choice('n_estimators', np.arange(150, 1000, dtype=int)),
             'max_depth': scope.int(hp.quniform('max_depth', 3, 30, 1)),
         }
 
-    elif model_type is ClassificationMethods.SGDCLASSIFIER.value:
+    elif model_type == ClassificationMethods.SGDCLASSIFIER.value:
         return {
             'loss': hp.choice('loss', ['hinge', 'log_loss', 'modified_huber', 'squared_hinge', 'perceptron', 'squared_error',
                                        'huber', 'epsilon_insensitive', 'squared_epsilon_insensitive']),
@@ -59,12 +59,12 @@ def _get_space(model_type) -> dict:
             'validation_fraction': 0.1,
             'n_iter_no_change': scope.int(hp.quniform('n_iter_no_change', 1, 30, 5))
         }
-    elif model_type is ClassificationMethods.SVM.value:
+    elif model_type == ClassificationMethods.SVM.value:
         return{
             'kernel' : hp.choice('kernel',['linear', 'poly', 'rbf', 'sigmoid', 'precomputed']),
             'C' : hp.uniform('C',0.1,1)
         }
-    elif model_type is ClassificationMethods.PERCEPTRON.value:
+    elif model_type == ClassificationMethods.PERCEPTRON.value:
         return {
             'penalty': hp.choice('penalty', [None, 'l1', 'l2', 'elasticnet']),
             'alpha': hp.uniform('alpha', 0.0001, 0.5),
@@ -76,7 +76,7 @@ def _get_space(model_type) -> dict:
             'validation_fraction': 0.1,
             'n_iter_no_change': scope.int(hp.quniform('n_iter_no_change', 5, 30, 5))
         }
-    elif model_type is ClassificationMethods.MLP.value:
+    elif model_type == ClassificationMethods.MLP.value:
         return {
             'hidden_layer_sizes': scope.int(hp.uniform('hidden_layer_sizes',10,100)),
             'alpha': hp.uniform('alpha', 0.0001, 0.5),
@@ -86,7 +86,7 @@ def _get_space(model_type) -> dict:
             'validation_fraction': 0.1,
             'n_iter_no_change': scope.int(hp.quniform('n_iter_no_change', 5, 30, 5))
         }
-    elif model_type is ClassificationMethods.RANDOM_FOREST.value:
+    elif model_type == ClassificationMethods.RANDOM_FOREST.value:
         return {
             'n_estimators': hp.choice('n_estimators', np.arange(150, 1000, dtype=int)),
             'max_depth': scope.int(hp.quniform('max_depth', 4, 30, 1)),
@@ -94,14 +94,14 @@ def _get_space(model_type) -> dict:
             'warm_start': True
         }
 
-    elif model_type is ClassificationMethods.LSTM.value:
+    elif model_type == ClassificationMethods.LSTM.value:
         return {
             'activation': hp.choice('activation', ['linear', 'tanh', 'relu']),
             'kernel_initializer': hp.choice('kernel_initializer', ['glorot_uniform']),
             'optimizer': hp.choice('optimizer', ['adam', 'nadam', 'rmsprop']),
         'batch_size':64,
         'epochs':10}
-    elif model_type is RegressionMethods.RANDOM_FOREST.value:
+    elif model_type == RegressionMethods.RANDOM_FOREST.value:
         return {
             'n_estimators': hp.choice('n_estimators', np.arange(150, 1000, dtype=int)),
             'max_depth': scope.int(hp.quniform('max_depth', 4, 30, 1)),
@@ -158,7 +158,7 @@ def retrieve_best_model(predictive_model, model_type, max_evaluations, target,se
     return best_candidate['model'], best_candidate['config']
 
 '''
-elif model_type is ClassificationMethods.MLP.value:
+elif model_type == ClassificationMethods.MLP.value:
     return {
         'activation': hp.choice('activation', ['tanh', 'relu']),
         'optimizer': hp.choice('optimizer', ['adam', 'nadam']),

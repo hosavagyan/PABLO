@@ -38,30 +38,30 @@ class PredictiveModel:
         self.validate_df = drop_columns(validate_df)
         self.validate_df_shaped = None
 
-        if model_type is ClassificationMethods.LSTM.value:
+        if model_type == ClassificationMethods.LSTM.value:
             self.train_tensor = get_tensor(CONF, self.train_df)
             self.validate_tensor = get_tensor(CONF, self.validate_df)
             self.train_label = shape_label_df(self.full_train_df)
             self.validate_label = shape_label_df(self.full_validate_df)
-        elif model_type is ClassificationMethods.XGBOOST.value:
+        elif model_type == ClassificationMethods.XGBOOST.value:
             prefix_columns = [col for col in self.train_df.columns if 'prefix' in col]
             self.train_df[prefix_columns] = self.train_df[prefix_columns].astype('category')
 
-        elif model_type is ClassificationMethods.MLP.value:
+        elif model_type == ClassificationMethods.MLP.value:
             self.train_label = self.full_train_df['label'].nunique()
             self.validate_label = self.full_validate_df['label'].nunique()
     def train_and_evaluate_configuration(self, config, target):
         try:
             model = self._instantiate_model(config)
-            #if self.CONF['predictive_model'] is ClassificationMethods.MLP.value:
+            #if self.CONF['predictive_model'] == ClassificationMethods.MLP.value:
             #    self._fit_model(model,config)
             #else:
-            if self.CONF['predictive_model'] is ClassificationMethods.LSTM.value:
+            if self.CONF['predictive_model'] == ClassificationMethods.LSTM.value:
                 self._fit_model(model,epochs=config['epochs'],batch_size=config['batch_size'])
             else:
                 self._fit_model(model)
             actual = self.full_validate_df['label']
-            if self.CONF['predictive_model'] is ClassificationMethods.LSTM.value:
+            if self.CONF['predictive_model'] == ClassificationMethods.LSTM.value:
                 actual = np.array(actual.to_list())
 
             if self.model_type in [item.value for item in ClassificationMethods]:
@@ -89,15 +89,22 @@ class PredictiveModel:
             }
 
     def _instantiate_model(self, config):
-        if self.model_type is ClassificationMethods.RANDOM_FOREST.value:
+        if self.model_type == ClassificationMethods.RANDOM_FOREST.value:
             model = RandomForestClassifier(**config)
-        elif self.model_type is ClassificationMethods.DT.value:
-            model = DecisionTreeClassifier(**config)
+        elif self.model_type == ClassificationMethods.DT.value:
+            # Pinned so RFECV's repeated clone-and-refit is reproducible,
+            # independent of ambient global NumPy RNG state.
+            model = DecisionTreeClassifier(**config, random_state=self.CONF.get('seed'))
         elif self.model_type == ClassificationMethods.KNN.value:
             model = KNeighborsClassifier(**config)
         elif self.model_type == ClassificationMethods.XGBOOST.value:
+            # n_jobs defaults to -1 (use all cores), matching the previous
+            # unset behavior. Set CONF['xgb_n_jobs'] to cap per-fit thread use
+            # when running several hyperopt searches concurrently (e.g. one
+            # per prefix_length), so they don't all fight for every core.
             model = XGBClassifier(**config
                                   ,enable_categorical=True,tree_method='hist'
+                                  ,n_jobs=self.CONF.get('xgb_n_jobs', -1)
                                   )
         elif self.model_type == ClassificationMethods.SGDCLASSIFIER.value:
             model = SGDClassifier(**config)
@@ -105,14 +112,14 @@ class PredictiveModel:
             #added CalibratedClassifier to get predict_proba from perceptron model
             model = Perceptron(**config)
             model = CalibratedClassifierCV(model, cv=10, method='isotonic')
-        elif self.model_type is ClassificationMethods.MLP.value:
+        elif self.model_type == ClassificationMethods.MLP.value:
             model = MLPClassifier(**config)
             #model = CalibratedClassifierCV(model, cv=10, method='isotonic')
         elif self.model_type == RegressionMethods.RANDOM_FOREST.value:
             model = RandomForestRegressor(**config)
         elif self.model_type == ClassificationMethods.SVM.value:
             model = SVC(**config,probability=True)
-        elif self.model_type is ClassificationMethods.LSTM.value:
+        elif self.model_type == ClassificationMethods.LSTM.value:
             # input layer
             main_input = tf.keras.layers.Input(shape=(self.train_tensor.shape[1], self.train_tensor.shape[2]),
                                                name='main_input')
@@ -151,7 +158,7 @@ class PredictiveModel:
     def _fit_model(self, model,config=None,epochs=1,batch_size=64):
 
 
-        if self.model_type is ClassificationMethods.LSTM.value:
+        if self.model_type == ClassificationMethods.LSTM.value:
             early_stopping = tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=10)
             lr_reducer = tf.keras.callbacks.ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=10, verbose=0,
                                                               mode='auto', min_delta=0.0001, cooldown=0, min_lr=0)
@@ -170,7 +177,7 @@ class PredictiveModel:
                           callbacks=[early_stopping, lr_reducer],
                           batch_size=batch_size,
                           epochs=epochs)
-        #elif self.model_type is ClassificationMethods.MLP.value:
+        #elif self.model_type == ClassificationMethods.MLP.value:
         #    model.fit(self.train_df.values, self.full_train_df['label'],
         #              epochs=config['epochs'],batch_size=config['batch_size'])
         elif self.model_type not in (ClassificationMethods.LSTM.value):
@@ -179,7 +186,7 @@ class PredictiveModel:
             model.fit(self.train_df, self.full_train_df['label'])
 
     def _output_model(self, model):
-        if self.model_type is ClassificationMethods.LSTM.value:
+        if self.model_type == ClassificationMethods.LSTM.value:
             probabilities = model.predict(self.validate_tensor)
             predicted = np.argmax(probabilities, axis=1)
             scores = np.amax(probabilities, axis=1)

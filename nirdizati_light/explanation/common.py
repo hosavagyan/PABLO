@@ -11,7 +11,7 @@ def explain(CONF, predictive_model, encoder, cf_df=None,
             diversity_weight=None,sparsity_weight=None,proximity_weight=None,features_to_vary=None,
             impressed_pipeline=None,dynamic_cols=None,timestamps=None,adapted=None):
     explainer = CONF['explanator']
-    if explainer is ExplainerType.DICE_IMPRESSED.value:
+    if explainer == ExplainerType.DICE_IMPRESSED.value:
         return dice_impressed(CONF, predictive_model, encoder=encoder, cf_df=cf_df,
                               query_instance=query_instance,
                               method=method, optimization=optimization,

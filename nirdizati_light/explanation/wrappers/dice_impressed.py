@@ -314,13 +314,13 @@ def dice_impressed(CONF, predictive_model, cf_df, encoder, query_instance, metho
 
 
 def dice_model(predictive_model, func=None):
-    if predictive_model.model_type is ClassificationMethods.RANDOM_FOREST.value:
+    if predictive_model.model_type == ClassificationMethods.RANDOM_FOREST.value:
         m = dice_ml.Model(model=predictive_model.model, backend='sklearn')
-    elif predictive_model.model_type is ClassificationMethods.PERCEPTRON.value:
+    elif predictive_model.model_type == ClassificationMethods.PERCEPTRON.value:
         m = dice_ml.Model(model=predictive_model.model, backend='sklearn')
-    elif predictive_model.model_type is ClassificationMethods.MLP.value:
+    elif predictive_model.model_type == ClassificationMethods.MLP.value:
         m = dice_ml.Model(model=predictive_model.model, backend='sklearn')
-    elif predictive_model.model_type is ClassificationMethods.XGBOOST.value:
+    elif predictive_model.model_type == ClassificationMethods.XGBOOST.value:
         m = dice_ml.Model(model=predictive_model.model, backend='sklearn')
     else:
         m = dice_ml.Model(model=predictive_model.model, backend='TF2', func=func)
