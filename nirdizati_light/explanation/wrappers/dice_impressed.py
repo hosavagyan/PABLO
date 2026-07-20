@@ -55,13 +55,17 @@ def dice_impressed(CONF, predictive_model, cf_df, encoder, query_instance, metho
     except OSError as error:
         print("Directory '%s' can not be created" % model_path)
     d4py = Declare4Py()
+    decl_file = model_path + dataset + '_' + str(CONF['prefix_length']) + '.decl'
+    # model_discovery writes decl_file atomically (temp + os.replace), so a concurrent
+    # worker either sees no file (and builds its own) or a fully-written one -- never a
+    # partial read that would yield an empty model / div-by-zero in conformance scoring.
     try:
-        if not os.path.exists(model_path + dataset + '_' + str(CONF['prefix_length']) + '.decl'):
+        if not os.path.exists(decl_file):
             print('Do model discovery')
             model_discovery(CONF, encoder, cf_df, dataset, features_names,
                             d4py, model_path, support, timestamp_col_name)
     except OSError as error:
-        print("File '%s' can not be created" % (model_path + dataset + '_' + str(CONF['prefix_length']) + '.decl'))
+        print("File '%s' can not be created" % decl_file)
 
     # print(datetime.now(), dataset, black_box, test_id, len(index_test_instances),
     #      '%.2f' % (test_id+1 / len(index_test_instances)))
@@ -240,7 +244,6 @@ def dice_impressed(CONF, predictive_model, cf_df, encoder, query_instance, metho
     except:
         print('Error evaluating cf_list')
     df_cf = pd.concat([df_conf_same, df_conf_flip])
-    df_cf.to_csv('cf_list.csv', index=False)
     sat_score = conformance_score(CONF, encoder, df=df_cf, dataset=dataset, features_names=features_names,
                                   d4py=d4py, query_instance=x, model_path=model_path,
                                   timestamp_col_name=timestamp_col_name)
@@ -886,8 +889,12 @@ def model_discovery(CONF, encoder, df, dataset, features_names, d4py, model_path
     d4py.load_xes_log(event_log)
     d4py.compute_frequent_itemsets(min_support=support, len_itemset=2)
     d4py.discovery(consider_vacuity=False, max_declare_cardinality=2)
-    discovered = d4py.filter_discovery(min_support=support,
-                                       output_path=model_path + dataset + '_' + str(CONF['prefix_length']) + '.decl')
+    # Write the .decl atomically so a parallel worker never reads a half-written model:
+    # filter_discovery to a per-process temp file, then os.replace onto the final name.
+    final_decl = model_path + dataset + '_' + str(CONF['prefix_length']) + '.decl'
+    tmp_decl = final_decl + '.tmp.' + str(os.getpid())
+    discovered = d4py.filter_discovery(min_support=support, output_path=tmp_decl)
+    os.replace(tmp_decl, final_decl)
 
 
 columns = ['dataset', 'model', 'method', 'optimization', 'prefix_length', 'idx', 'desired_nr_of_cfs', 'generated_cfs',

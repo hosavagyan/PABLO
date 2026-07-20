@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import networkx as nx
 import pm4py
@@ -15,6 +16,12 @@ from nirdizati_light.pattern_discovery.utils.tools import create_embedded_patter
 import seaborn as sb
 import re
 from pandas.core.dtypes.common import is_numeric_dtype
+
+# When set, similarity_measuring_patterns cross-checks the O(1) condensed-index
+# arithmetic against the original O(N^2) pair_cases.index(...) scan and asserts
+# they agree. Enable for the validation run (VERIFY_CONDENSED_INDEX=1); leave off
+# for production runs so the fast path is actually fast.
+_VERIFY_CONDENSED_INDEX = os.environ.get('VERIFY_CONDENSED_INDEX', '0') == '1'
 
 
 def VariantSelection(main_data, case_id, activities, timestamp):
@@ -76,16 +83,25 @@ def similarity_measuring_patterns(patterns_data, patient_data, pair_cases, start
             continue
 
 
-        in_out_pattern_pair_cases = []
         min_distance = 10000000
         for a in in_pattern_cases:
             for b in out_pattern_cases:
+                # Condensed-distance index arithmetic (scipy pdist layout):
+                # start_search_points[a] == a*N - a*(a+1)/2, so the position of the
+                # ordered pair (a, b) with a < b is start_search_points[a] + (b-a-1).
+                # This replaces the O(N^2) linear pair_cases.index(...) scan with an
+                # O(1) lookup. VERIFY_CONDENSED_INDEX=1 cross-checks it against the
+                # original .index() call (used during the validation run only).
                 if a < b:
-                    in_out_pattern_pair_cases.append((a, b))
-                    paired_index = pair_cases.index((a, b), start_search_points[a])
+                    paired_index = start_search_points[a] + (b - a - 1)
+                    if _VERIFY_CONDENSED_INDEX:
+                        assert paired_index == pair_cases.index((a, b), start_search_points[a]), \
+                            ('condensed-index mismatch', a, b, paired_index)
                 else:
-                    in_out_pattern_pair_cases.append((b, a))
-                    paired_index = pair_cases.index((b, a), start_search_points[b])
+                    paired_index = start_search_points[b] + (a - b - 1)
+                    if _VERIFY_CONDENSED_INDEX:
+                        assert paired_index == pair_cases.index((b, a), start_search_points[b]), \
+                            ('condensed-index mismatch', b, a, paired_index)
 
                 if pairwise_distances_array[paired_index] < min_distance:
                     min_distance = pairwise_distances_array[paired_index]
@@ -244,10 +260,14 @@ def create_pattern_attributes(patient_data, label_class, factual_outcome, patter
                                                   label_class, factual_outcome, outcome_type)
     print('predictive measures done')
 
-    # Average likelihood
-    for pattern in patterns_data['patterns']:
-        patterns_data.loc[patterns_data['patterns'] == pattern, 'likelihood'] = \
-            np.mean(patient_data[patient_data[pattern] > 0]['likelihood'])
+    # Average likelihood. Assign positionally in the existing row order instead of
+    # a per-pattern boolean-mask .loc assignment (which was O(P) per pattern ->
+    # O(P^2)). Each row gets np.mean over its own pattern's in-pattern cases, which
+    # is exactly what the mask assignment produced (identical for duplicate rows).
+    patterns_data['likelihood'] = [
+        np.mean(patient_data[patient_data[pattern] > 0]['likelihood'])
+        for pattern in patterns_data['patterns']
+    ]
 
     # print('likelihood measures done')
 

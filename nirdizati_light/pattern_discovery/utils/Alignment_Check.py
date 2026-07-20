@@ -290,6 +290,17 @@ class Alignment_Checker:
                                 Pattern, pattern_name):
         # create a dataframe for recording the time-dependent features
         DT_Case_Pattern = pd.DataFrame(columns=[self.case_id, 'act', 'instance', 'dtime'])
+        # Accumulate per-instance rows in a list and concat once at the end instead
+        # of pd.concat-ing a single row at a time inside the loop (which was O(rows^2)
+        # DataFrame copying). Each row is still built as the same single-row frame, so
+        # the final column union/order and dtypes match the incremental version.
+        new_rows = []
+        # {case: case:CaseIDs} lookup, built once, replacing a per-case boolean-mask
+        # .loc filter over selected_variants inside the loop. setdefault preserves the
+        # original .tolist()[0] first-match semantics if a case id ever repeats.
+        case_to_caseids = {}
+        for _c, _ids in zip(selected_variants[self.case_id], selected_variants['case:CaseIDs']):
+            case_to_caseids.setdefault(_c, _ids)
         # check the type of pattern
         Parallel_pattern = len(Pattern.edges()) == 0 and len(Pattern.nodes()) > 1
         Combined_pattern = self.check_consecutive_edges(Pattern)
@@ -302,7 +313,6 @@ class Alignment_Checker:
             self.Trace_graph = EventLog_graphs[case].copy()
             trace_nodes_value = [v for v in nx.get_node_attributes(self.Trace_graph, 'value').values()]
             trace_node_value_exists = trace_nodes_value.copy()
-            trace_edges_dtime = [v for v in nx.get_edge_attributes(self.Trace_graph, 'dtime').values()]
             existence = 0
             for v in sub_nodes_value:
                 if v in trace_nodes_value:
@@ -369,44 +379,40 @@ class Alignment_Checker:
                         self.remove_empty_lists(collected_indexes)
 
             # patient_data.loc[patient_data[self.case_id] == case, pattern_name] = len(collected_indexes)
-            Other_cases = \
-                selected_variants.loc[selected_variants[self.case_id] == case, 'case:CaseIDs'].tolist()[0]
+            Other_cases = case_to_caseids[case]
             patient_data.loc[patient_data[self.case_id].isin(Other_cases), pattern_name] = len(collected_indexes)
 
             # add a new row to DT_Case_Pattern for each pattern instance
             for Ocase in Other_cases:
                 Trace_graph = EventLog_graphs[Ocase].copy()
+                # Materialize the node/edge attribute dicts once per Ocase instead of
+                # rebuilding a full dict on every (instance, ind) / every edge below.
+                node_values = nx.get_node_attributes(Trace_graph, 'value')
+                event_data = nx.get_node_attributes(Trace_graph, 'event_data')
+                edge_dtimes = nx.get_edge_attributes(Trace_graph, 'dtime')
                 for instance in collected_indexes:
                     for ind in range(len(collected_indexes[instance])):
-                        # pattern_instance = {self.case_id: case,
-                        #                     'act': nx.get_node_attributes(Trace_graph, 'value').values().mapping[
-                        #                         collected_indexes[instance][ind]], 'instance': instance}
                         pattern_instance = {self.case_id: case,
-                                            'act': nx.get_node_attributes(Trace_graph, 'value')[
-                                                collected_indexes[instance][ind]], 'instance': instance}
-                        # event_features = nx.get_node_attributes(
-                        #     Trace_graph, 'event_data').values().mapping[collected_indexes[instance][ind]]
-
-                        event_features = nx.get_node_attributes(
-                            Trace_graph, 'event_data')[collected_indexes[instance][ind]]
+                                            'act': node_values[collected_indexes[instance][ind]],
+                                            'instance': instance}
+                        event_features = event_data[collected_indexes[instance][ind]]
                         for id, feature in enumerate(event_features):
                             pattern_instance["col%s" % id] = feature
 
                         dtime_total = 0
                         for idx in range(collected_indexes[instance][0], collected_indexes[instance][ind]):
                             try:
-                                # dtime_total += nx.get_edge_attributes(Trace_graph, 'dtime').values().mapping[
-                                #                                 (idx, idx + 1)]
-                                dtime_total += nx.get_edge_attributes(Trace_graph, 'dtime')[
-                                    (idx, idx + 1)]
+                                dtime_total += edge_dtimes[(idx, idx + 1)]
                             except:
                                 continue
 
                         pattern_instance['dtime'] = dtime_total / 60
 
-                        new_row = pd.DataFrame(pattern_instance, index=[0])
-                        DT_Case_Pattern = pd.concat([DT_Case_Pattern, new_row], ignore_index=True)
+                        new_rows.append(pd.DataFrame(pattern_instance, index=[0]))
 
+        # Single concat of all accumulated rows (was one concat per row in the loop).
+        if new_rows:
+            DT_Case_Pattern = pd.concat([DT_Case_Pattern] + new_rows, ignore_index=True)
         # DT_Case_Pattern.drop(['dtime'], axis=1, inplace=True)
         return patient_data, DT_Case_Pattern
 

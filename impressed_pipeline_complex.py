@@ -416,8 +416,13 @@ def _process_test_instance_impl(x, CONF, dataset_name, ctx):
         os.makedirs(output_path, exist_ok=True)
         # WHEN RUNNING CTEP (dependent) OR CALL (independent) data_dependency, the discovery path should have
         # an extra argument otherwise it is the same and will throw an error if launchin things in parallel
-        discovery_path = output_path + '%s_discovery_%s_%s_%s_%s_complex' % (
-            dataset_name, impressed_pipeline, CONF['seed'], case_id, data_dependency)
+        # prefix_length MUST be part of the cache key: the discovery pickles
+        # (dist_all.pickle, color_dict.pickle, EventLogGraph.pickle) are per-case
+        # but their contents (case set, activity set, event graph) depend on the
+        # prefix length. Omitting it made these caches shared across prefixes,
+        # causing IndexError/KeyError/TypeError crashes and silent contamination.
+        discovery_path = output_path + '%s_discovery_%s_%s_%s_%s_%s_complex' % (
+            dataset_name, impressed_pipeline, CONF['seed'], case_id, data_dependency, CONF['prefix_length'])
         # Reseed right before discovery(): worker processes get reused across
         # tasks, so ambient random/np.random state otherwise depends on which
         # other tasks that worker happened to run first (not reproducible).
@@ -844,7 +849,7 @@ def run_one_dataset_prefix(dataset, prefix_length, methods, run_tag, smoke_test,
         'n_jobs': inner_n_jobs,
         'xgb_n_jobs': xgb_n_jobs,
         'neighborhood_size': 10 if smoke_test else 100,
-        'max_test_instances': 1 if smoke_test else 30,
+        'max_test_instances': 1 if smoke_test else int(os.environ.get('MAX_TEST_INSTANCES', 30)),
     }
 
     # Loading the log, encoding it, and hyperopt-training the black-box
@@ -904,9 +909,13 @@ if __name__ == '__main__':
     # starves other sessions/users. Override with RESERVED_CORES if needed.
     reserved_cores = int(os.environ.get('RESERVED_CORES', 2))
     cpu_total = max(1, (os.cpu_count() or 1) - reserved_cores)
-    OUTER_N_JOBS = int(os.environ.get('OUTER_N_JOBS', min(4, len(pairs)) or 1))
-    INNER_N_JOBS = int(os.environ.get('INNER_N_JOBS', min(8, cpu_total)))
-    XGB_N_JOBS = int(os.environ.get('XGB_N_JOBS', max(1, cpu_total // max(1, OUTER_N_JOBS) // 2)))
+    # One pair at a time, each with all budgeted cores: avoids the tail imbalance of
+    # fixed per-pair pools that aren't redistributed when a pair finishes early.
+    OUTER_N_JOBS = int(os.environ.get('OUTER_N_JOBS', 1))
+    # Inner pool sized so OUTER*INNER ~= cpu_total keeps every budgeted core busy.
+    INNER_N_JOBS = int(os.environ.get('INNER_N_JOBS', max(1, cpu_total // max(1, OUTER_N_JOBS))))
+    # Fixed default so XGBoost fits use the same thread count across runs (v1/v2/v3 used 8).
+    XGB_N_JOBS = int(os.environ.get('XGB_N_JOBS', min(8, cpu_total)))
     print('Concurrency: %d pair(s) at a time, %d worker(s) per pair, %d thread(s) per XGBoost fit '
           '(%d pair(s) total, %d cores budgeted of %d logical cores, %d reserved)' % (
               OUTER_N_JOBS, INNER_N_JOBS, XGB_N_JOBS, len(pairs), cpu_total, os.cpu_count() or 1,

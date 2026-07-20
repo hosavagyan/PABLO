@@ -142,6 +142,9 @@ class AutoPatternDetection:
     def AutoStepWise_PPD(self):
         Alignment_Check = Alignment_Checker(self.case_id, self.outcome, self.outcome_type)
         train_ids, test_ids = self.train[self.case_id], self.test[self.case_id]
+        # O(1) membership set, built once, replacing per-case train_ids.to_list()
+        # rebuilds inside the extension loops below.
+        train_id_set = set(train_ids)
         All_pareto_patterns = []
         discovered_single_patterns = []
         data_dependent_rules = dict()
@@ -189,14 +192,14 @@ class AutoPatternDetection:
             G = nx.DiGraph()
             if '+' in pattern:
                 pattern_parent = pattern.split('+')[0]
-                G.add_node(1, value=pattern, parallel=False, color=self.color_act_dict[pattern_parent])
+                G.add_node(1, value=pattern, parallel=False, color=self.color_act_dict.get(pattern_parent, '#808080'))
                 G.graph['rule'] = data_dependent_rules[pattern]
                 # write rules in a text file
                 with open(self.save_path + '/%s_rules.txt' % pattern, 'w') as f:
                     f.write(data_dependent_rules[pattern])
 
             else:
-                G.add_node(1, value=pattern, parallel=False, color=self.color_act_dict[pattern])
+                G.add_node(1, value=pattern, parallel=False, color=self.color_act_dict.get(pattern, '#808080'))
                 G.graph['rule'] = None
 
             pickle.dump(G, open(self.save_path + '/%s.pickle' % pattern, "wb"))
@@ -233,7 +236,7 @@ class AutoPatternDetection:
                 filtered_main_data = self.data[self.data[self.case_id].isin(filtered_cases)]
                 new_patterns_for_core = []
                 for case in filtered_main_data[self.case_id].unique():
-                    if case not in train_ids.to_list():
+                    if case not in train_id_set:
                         continue
                     case_data = filtered_main_data[filtered_main_data[self.case_id] == case]
                     Trace_graph = self.EventLog_graphs[case].copy()
@@ -282,7 +285,7 @@ class AutoPatternDetection:
                 filtered_main_data = self.data[self.data[self.case_id].isin(filtered_cases)]
                 new_patterns_for_core = []
                 for case in filtered_main_data[self.case_id].unique():
-                    if case not in train_ids.to_list():
+                    if case not in train_id_set:
                         continue
                     case_data = filtered_main_data[filtered_main_data[self.case_id] == case]
                     Trace_graph = self.EventLog_graphs[case].copy()
@@ -528,6 +531,20 @@ class AutoPatternDetection:
         return Aggregated_DT_case_patterns
 
     def feature_aggregation(self, DT_Case_Pattern, foundational_pattern, data_dependent_rules):
+
+        # Guard: a stale/shared EventLogGraph.pickle (or a divergent per-neighborhood
+        # column set) can positionally mislabel a categorical column whose values are
+        # strings like 'True'/'False'/'missing' with a numeric column's name. agg_dict
+        # then aggregates it with mean/sum -> "Could not convert FalseFalse to numeric".
+        # Coerce only the columns aggregated by a numeric reducer so stray non-numeric
+        # strings become NaN (ignored by mean/sum) instead of raising. Genuine numeric
+        # columns are unaffected.
+        _numeric_reducers = {'mean', 'sum'}
+        for _col, _agg in self.agg_dict.items():
+            _funcs = _agg if isinstance(_agg, list) else [_agg]
+            if _col in DT_Case_Pattern.columns and any(
+                    isinstance(_f, str) and _f in _numeric_reducers for _f in _funcs):
+                DT_Case_Pattern[_col] = pd.to_numeric(DT_Case_Pattern[_col], errors='coerce')
 
         if self.aggregation_style == "all":
             Aggregated_DT_case_patterns = DT_Case_Pattern.groupby([self.case_id, 'instance']).agg(
