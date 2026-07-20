@@ -119,12 +119,12 @@ deltas in `run_one_dataset_prefix`):
 
 ## 6. Open items / next steps
 
-- [ ] Decide whether to **commit** the uncommitted working edits (§4) on `parallel_processing_faster`.
+- [x] ~~Commit the uncommitted working edits (§4)~~ — done 2026-07-20 (commit `c452fb4`, pushed).
 - [ ] Optional **clean-slate rerun** into the now-empty `results/` with the proven `v3_optimized`
       config (`OUTER_N_JOBS=1 INNER_N_JOBS=70 XGB_N_JOBS=8 RESERVED_CORES=2`, no `OUTPUT_ROOT`).
       Not needed for correctness (F1), only to refresh the working `results/` + regenerate `evaluation/`.
 - [ ] Regenerate `evaluation/` (via `evaluate_results.py`) for whichever run is treated as canonical;
-      current `evaluation/` reflects v1/v2 analysis (incl. `comparison_baseline_vs_fixed.csv`).
+      `evaluation/` is now **gitignored** (regenerable output), so it lives only on disk / in archives.
 - [ ] (Someday) extend beyond `sepsis_cases_1` — other datasets/prefixes are commented out in `__main__`.
 
 ## 7. Session log
@@ -145,5 +145,11 @@ deltas in `run_one_dataset_prefix`):
 - **Hygiene.** Added `*.log` to `.gitignore`; deleted stray `impressed_pipeline_complex.py.bak`.
 - **Compared v2 vs v3** (`scripts/compare_runs.py`) → **F1**: scientifically identical, timing-only
   differences. Recorded **F2** (known failing instance).
-- **Created this file** (`PROJECT_HISTORY.md`).
-- Pending user decision: commit working edits / do a clean-slate rerun (see §6).
+- **Created this file** (`PROJECT_HISTORY.md`) + `scripts/` (persisted the comparator + index test).
+- **Repo hygiene + GitHub push.** Untracked build artifacts (`__pycache__/*.pyc`, `*.egg-info/`,
+  `.DS_Store`) and regenerable outputs (`cf_list.csv`, `evaluation/`); extended `.gitignore`
+  (also `.venv/`). Two commits on `parallel_processing_faster`, pushed to
+  `github.com/hosavagyan/PABLO`:
+  - `bf7538b` chore: stop tracking build artifacts and run outputs
+  - `c452fb4` perf: speed up pattern discovery; add project history + comparison tooling
+- Still pending: optional clean-slate rerun (see §6).
