@@ -20,3 +20,7 @@ __pycache__/
 /cf_list.csv
 # aggregated analysis outputs (regenerate via evaluate_results.py)
 /evaluation/
+# papers / PDFs kept locally under docs/ (copyrighted — do not push)
+docs/*.pdf
+# packaged result bundles / archives
+*.zip
