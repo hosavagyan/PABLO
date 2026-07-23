@@ -52,6 +52,13 @@ XGBoost black box, DiCE `genetic_conformance`, hyperopt AUC/20 epochs, `neighbor
 | `full_benchmark_baseline` (v1) | 2026-07-18/19 | — | — | — | `runs_archive/v1_full_benchmark_baseline/` | baseline |
 | `full_benchmark_v2_fixed` (v2) | 2026-07-19 02:06→06:56 | parallel | 4 / 17 / 8 | **17,428 s (4h50m)** | `runs_archive/v2_full_benchmark_fixed/` (+`.log`) | completed |
 | `v3_optimized` (v3) | 2026-07-19 18:38→21:37 | sequential | 1 / 70 / 8 | **10,742 s (2h59m)** | `runs_archive/v3_optimized/` (+`.log`, +`_precheck.log`) | completed |
+| `v5_ca_only` (v5) | 2026-07-21 02:55→14:38 | sequential | 1 / 70 / 8 | **42,261 s (11h44m)** | `runs_archive/v5_ca_only/` (+`.log`) | completed |
+
+> v1–v3 above all used `sepsis_cases_1` [7,9,13,16] with **all 4 methods**. **v5 differs**: datasets
+> `bpic2012_O_ACCEPTED-COMPLETE` [15,20,25,30] + `sepsis_cases_2` [7,9,13,16], split **70/10/20**,
+> and **only the 2 CA-IMPresseD encodings** `['dependent','dependent_True']` (FCP+DCP). (There was
+> also an aborted `v4_two_datasets` — same 2 datasets but 4 methods, bpic2012 prefixes [20,25,30,35],
+> split 70/15/15 — stopped and discarded after prefix 20 once the paper mismatch was found; see F4.)
 
 **Per-prefix `run_all_methods_for_prefix` seconds** (true per-pair durations; timing measured as
 deltas in `run_one_dataset_prefix`):
@@ -68,6 +75,48 @@ deltas in `run_one_dataset_prefix`):
 > concurrent pairs × ~17 inner workers + XGBoost all contended for 70 cores. In v2 the per-pair
 > "seconds" overlap in wall-clock (all 4 prefixes start ~02:06), so total ≈ max(prefix) not sum;
 > in v3 they run back-to-back, so total ≈ sum, yet each pair is far faster with no contention.
+
+**v5_ca_only per-pair `run_all_methods_for_prefix` seconds** (sequential; FCP+DCP only):
+
+| dataset · prefix | seconds | (h:m) |
+|---|---|---|
+| bpic2012 · 15 | 2,579 | 43 m |
+| bpic2012 · 20 | 6,822 | 1 h 54 m |
+| bpic2012 · 25 | 13,286 | 3 h 41 m |
+| bpic2012 · 30 | 13,087 | 3 h 38 m |
+| sepsis_2 · 7 | 664 | 11 m |
+| sepsis_2 · 9 | 690 | 11.5 m |
+| sepsis_2 · 13 | 1,668 | 28 m |
+| sepsis_2 · 16 | 3,078 | 51 m |
+
+bpic2012 = ~9 h 56 m (94% of run); sepsis = ~1 h 42 m. 478/480 instances succeeded.
+
+> **F6 — v5 runtime + fidelity findings (2026-07-21).** (1) **Encoding drop 4→2 saved ~25%, not
+> ~50%** at matched prefix 20: v4 (4 enc) 9,070 s → v5 (2 enc) 6,822 s. (2) **Worker utilization is
+> bounded by `#families × #instances`, not `INNER_N_JOBS`.** With only CA encodings there is 1
+> family, so tasks = 1 family × 30 instances = **30 tasks**, so only **30 of 70 cores** ever ran
+> (40 idle; each task runs FCP then DCP sequentially in one worker). To fill 70 cores CA-only,
+> raise `MAX_TEST_INSTANCES` to ~70. (3) `ps %cpu` on the parent PID is **misleading** (parent just coordinates ≈5%); measure
+> real load via summed worker `%cpu` / `/proc/loadavg` (run showed ~30 active workers, load ~35).
+> (4) Frozen log-line counts near end-of-pair were **stdout buffering lag**, not stalls — workers
+> were active throughout. Fidelity aggregates (`evaluation/v5_*_results.csv`, gitignored):
+> bpic2012 local-fidelity 0.74→0.89, sepsis_2 0.85→0.97 (both rise with prefix); global fidelity
+> low (bpic2012 ~0.49–0.60, sepsis ~0.20–0.49); **FCP ≈ DCP** throughout.
+- **F7 — CF-neighborhood dedup refactor (2026-07-23, branch `dedup_neighborhood`).** The
+  counterfactual neighborhood (`explain()`, the dominant `time_cf` cost) was being regenerated
+  **once per method** inside `_process_test_instance_impl`, even though it is **encoding-independent**
+  (verified: `explain`/`dice_impressed` never read `discovery_method`) and deterministic given the
+  seed — so FCP and DCP recomputed the identical neighborhood. Refactor: extracted
+  `_generate_neighborhood(x, CONF, ctx)`, called **once per case** in `_process_instance_chain`, and
+  the neighborhood (copied, since `synth_log`/`x_eval` are mutated downstream) is reused by every
+  method in the chain. This dedups **within a family** (neighborhood gens: CA-only 2→1 per case;
+  full 4-method 4→2, i.e. one per family — a further ~2× is possible by sharing across families,
+  which needs the task unit changed from `(family, instance)` to `(instance)`). Expected ~35–50%
+  per-case speedup (CF-dominated); wall-clock not cleanly measurable under shared-server load.
+  **Verified result-identical:** full `sepsis_cases_2` rerun (all prefixes 7/9/13/16, FCP+DCP,
+  30 instances, split 70/10/20, seed 56) vs the v5 baseline → **238/238 rows match, 0 diffs** on
+  `local_fidelity`/`global_fidelity`/`number_of_patterns`, identical row-set (same 2 deterministic
+  failures at prefix 16). Verified earlier at small scale too (3 cases). Not yet committed.
 
 ## 4. Code change history
 
@@ -116,16 +165,54 @@ deltas in `run_one_dataset_prefix`):
   pattern/CF artifacts (`*_results_impressed.csv`, `cf_eval_*.csv`, per-case dirs with
   `EventLogGraph.pickle` caches + decision-tree SVGs). Stale pickle caches can silently corrupt
   results — clear `results_mix/` when changing encoding/data_dependency.
+- **F3 — paper ↔ code terminology (verified against `docs/outcome_oriented_local_exp.pdf`,
+  Vazifehdoostirani et al., EAAI 2025).** The paper = "Outcome-oriented local explanation using
+  context-aware process patterns." **PABLO** (Buliga et al. 2024) is the *baseline* framework; the
+  paper's contribution is **CA-IMPresseD** (Context-Aware IMPresseD), extending the **IMPresseD**
+  discovery framework. Toggle `impressed_pipeline` (README: "PABLO method vs baseline method").
+  The four `discovery_method`s = the paper's four encodings (Table 4):
+
+  | `discovery_method` | Encoding | Discovery | `data_dependency` | Context-aware? |
+  |---|---|---|---|---|
+  | `independent` | CFP (Control-Flow Patterns) | IMPresseD (baseline) | `independent` | ❌ |
+  | `independent_complex_index` | CALL (Concatenate ALL) | IMPresseD (baseline) | `independent` | ❌ |
+  | `dependent` | FCP (Full Context Patterns) | **CA-IMPresseD** | `dependent` | ✅ |
+  | `dependent_True` | DCP (Dynamic Context Patterns) | **CA-IMPresseD** | `dependent` | ✅ |
+
+  The CA step = the `data_dependency == 'dependent'` branch in `Auto_IMPID.py:151` calling
+  `Alignment_Check.pattern_annotation` (= paper §4.1.2 discriminative-rule detection over
+  intra-/inter-/inner-pattern features, Table 2). RQ1 = pattern-discovery predictive power
+  (80/20 split); RQ2 = local-fidelity of the surrogate under each encoding (70/10/20 split, the
+  `impressed_pipeline_complex.py` experiment).
+- **F4 — config discrepancies found vs paper (2026-07-21).** (a) code had bpic2012 prefixes
+  `[20,25,30,35]` but paper Table 6 = **`[15,20,25,30]`**; (b) `train_val_test_split` was
+  `[0.7,0.15,0.15]` but paper §5.2.2 (RQ2) = **70/10/20**. Both corrected on 2026-07-21. Matching:
+  XGBoost black box, hyperopt TPE→AUC, 2 discovery iterations (`max_extension_step=2`),
+  neighborhood 100/outcome, sepsis prefixes `[7,9,13,16]`.
+- **F5 — cost structure (why dropping encodings barely speeds wall-clock).** Work =
+  `2 families × ~30 instances = ~60 tasks`, all launched at once onto 70 workers (no queueing).
+  CF generation (`explain`, the dominant `time_cf`) runs **once per (method, instance)** and is
+  method-independent, so it's effectively recomputed per encoding. But per-pair wall-clock is
+  gated by the single slowest task, which is a `dependent` (FCP/DCP) task doing the extra
+  context-aware discovery — so dropping the cheaper CFP/CALL family cuts total compute ~40–50% yet
+  only ~10–30% off wall-clock. Real levers: prefix length and `MAX_TEST_INSTANCES`.
 
 ## 6. Open items / next steps
 
 - [x] ~~Commit the uncommitted working edits (§4)~~ — done 2026-07-20 (commit `c452fb4`, pushed).
-- [ ] Optional **clean-slate rerun** into the now-empty `results/` with the proven `v3_optimized`
-      config (`OUTER_N_JOBS=1 INNER_N_JOBS=70 XGB_N_JOBS=8 RESERVED_CORES=2`, no `OUTPUT_ROOT`).
-      Not needed for correctness (F1), only to refresh the working `results/` + regenerate `evaluation/`.
-- [ ] Regenerate `evaluation/` (via `evaluate_results.py`) for whichever run is treated as canonical;
-      `evaluation/` is now **gitignored** (regenerable output), so it lives only on disk / in archives.
-- [ ] (Someday) extend beyond `sepsis_cases_1` — other datasets/prefixes are commented out in `__main__`.
+- [x] ~~Extend beyond `sepsis_cases_1`~~ — v5 ran `bpic2012_O_ACCEPTED-COMPLETE` + `sepsis_cases_2`.
+- [x] ~~Regenerate `evaluation/`~~ — done for v5 (per-dataset, tag-namespaced; `evaluation/` gitignored).
+- [ ] **Commit the uncommitted edits.** On branch `dedup_neighborhood`: the v5 driver config
+      (`__main__` dataset_list/methods, split `70/10/20`), `evaluate_results.py` per-dataset
+      generalization, `.gitignore` (docs/*.pdf + *.zip), this `PROJECT_HISTORY.md`, and the **F7
+      neighborhood-dedup refactor** (verified result-identical). Plan: separate the experiment-config
+      commit from the refactor commit; decide branch (keep `dedup_neighborhood` vs fold into
+      `parallel_processing_faster`) and whether to push.
+- [ ] (Future) **Across-family neighborhood sharing** — F7 dedups within a family; sharing the
+      neighborhood across both families needs the task unit changed from `(family, instance)` to
+      `(instance)` (gen once, then run all encodings). ~2× further on CF cost.
+- [ ] (Optional) rerun with `MAX_TEST_INSTANCES=70` to fill all 70 cores in the CA-only config (F6.2),
+      or restore the CFP/CALL baselines to reproduce the paper's RQ2 CA-vs-baseline comparison.
 
 ## 7. Session log
 
@@ -153,3 +240,39 @@ deltas in `run_one_dataset_prefix`):
   - `bf7538b` chore: stop tracking build artifacts and run outputs
   - `c452fb4` perf: speed up pattern discovery; add project history + comparison tooling
 - Still pending: optional clean-slate rerun (see §6).
+
+### 2026-07-21 — 2-dataset experiment + paper cross-check
+- **Ran `v4_two_datasets`** (bpic2012_O_ACCEPTED-COMPLETE + sepsis_cases_2, all 4 methods,
+  sequential `OUTER=1 INNER=70`). bpic2012 prefix 20 = **9,070 s (2h31m)**; heavy tail from a few
+  instances with `time_cf` up to ~4,900 s. **Aborted** partway — misconfigured vs paper (see F4).
+- **Read the paper** (`docs/outcome_oriented_local_exp.pdf`) and cross-checked terminology/config
+  against the code → recorded **F3** (encoding mapping), **F4** (discrepancies), **F5** (cost model).
+- **Killed v4** (had to also `pkill -9` ~60 orphaned loky workers reparented to init — killing the
+  parent alone left workers writing files), cleaned `results/`+`results_mix/`, removed v4 log.
+- **Applied paper-matching edits**: split → 70/10/20; bpic2012 prefixes → `[15,20,25,30]`; `methods`
+  → `['dependent','dependent_True']` (FCP+DCP, the CA-IMPresseD encodings only — drops the CFP/CALL
+  baselines, so RQ2's CA-vs-baseline comparison is not reproduced by this run). `MAX_TEST_INSTANCES`
+  kept at 30.
+- **Launched `v5_ca_only`** (`RUN_LABEL=v5_ca_only`, log `results_v5_ca_only.log`, PID in
+  `scratchpad/v5_pid.txt`), 20-min monitoring cron re-armed.
+- Note: `pipelines = [True]` at `__main__` is **dead code** (never read); real toggle is
+  `base_conf['impressed_pipeline']`.
+- **v5_ca_only completed** 14:38, total **42,261 s (11h44m)**, 8/8 pairs (see §3 table + F6).
+- **Archived** to `runs_archive/v5_ca_only/` (+`.log`); recreated empty `results/` + `results_mix/`.
+- **Aggregated** via `evaluate_results.py` (generalized it to write per-dataset, tag-namespaced
+  outputs pointing at the archived `results_mix/`) → `evaluation/v5_bpic2012_O_ACCEPTED_*` and
+  `evaluation/v5_sepsis_cases_2_*` (CSV + 2 plots each; `evaluation/` gitignored).
+- **Built `v5_results_bundle.zip`** — curated, LLM-oriented sample of the results (README +
+  key CSVs + one worked example case + context docs) for onboarding another model.
+
+### 2026-07-23 — CF-neighborhood dedup refactor + verification
+- **Implemented F7** on branch `dedup_neighborhood`: extracted `_generate_neighborhood`, called once
+  per case in `_process_instance_chain`; `_process_test_instance_impl` now consumes the shared
+  neighborhood (copying `synth_log`/`x_eval`). Trimmed now-unused ctx unpacks. Confirmed `explain()`
+  is called exactly once (in the helper) and that CF generation never reads `discovery_method`.
+- **Verified result-identical** against the v5 baseline: full `sepsis_cases_2` rerun (all 4 prefixes,
+  FCP+DCP, 30 instances) → **238/238 rows identical, 0 diffs** on local/global fidelity + pattern
+  counts, identical row-set. (Timing was inflated by shared-server load ~97 vs v5's ~35 — environmental,
+  not the refactor; wall-clock speedup not cleanly measurable under load.)
+- **Hygiene:** `.gitignore` now also ignores `docs/*.pdf` (copyrighted paper) and `*.zip` (bundles).
+- Not yet committed — see §6 for the pending commit plan.

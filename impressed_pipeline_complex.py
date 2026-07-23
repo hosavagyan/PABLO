@@ -278,53 +278,23 @@ def _log_failed_instance(dataset_name, CONF, x, error):
         dataset_name, CONF.get('prefix_length'), CONF.get('discovery_method'), x, error))
 
 
-def _process_instance_chain(x, CONF, dataset_name, ctx, method_chain):
-    """Run one instance through each method in `method_chain`, in order,
-    within a single worker task. Methods in the same chain share a
-    discovery_path/cache dir, so they must not run concurrently (see caller);
-    different chains/instances get their own worker and run in parallel.
-    Returns a list of (method, output) pairs, output being whatever
-    `_process_test_instance` returns (None on failure).
+def _generate_neighborhood(x, CONF, ctx):
+    """Generate the counterfactual neighborhood for one inquiry case (via DiCE
+    `explain`). This step is **encoding-independent**: it does not read
+    `CONF['discovery_method']` (verified — `explain`/`dice_impressed` never
+    reference discovery_method/data_dependency) and is deterministic given the
+    seed. It is therefore computed ONCE per (case, prefix) and reused across every
+    discovery method in the chain, instead of being regenerated identically per
+    method as before.
+
+    Returns a dict of the method-independent artifacts the per-method step needs.
+    `synth_log`/`x_eval` are mutated downstream, so callers must `.copy()` them.
     """
-    return [(method, _process_test_instance(x, {**CONF, 'discovery_method': method}, dataset_name, ctx))
-            for method in method_chain]
-
-
-def _process_test_instance(x, CONF, dataset_name, ctx):
-    """Resilient wrapper around `_process_test_instance_impl`: catches any
-    exception, logs it via `_log_failed_instance`, and returns None so
-    `run_all_methods_for_prefix` simply skips this instance instead of the whole
-    (dataset, prefix_length, discovery_method) run dying.
-    """
-    try:
-        return _process_test_instance_impl(x, CONF, dataset_name, ctx)
-    except Exception as error:
-        _log_failed_instance(dataset_name, CONF, x, error)
-        return None
-
-
-def _process_test_instance_impl(x, CONF, dataset_name, ctx):
-    """Run DiCE explanation + IMPresseD discovery + glass-box surrogate training
-    and evaluation for a single test instance.
-
-    Returns (results_row, x_eval_row, output_path) instead of writing the shared
-    per-dataset result CSVs directly, so `run_all_methods_for_prefix` can collect
-    every instance's row and write each CSV exactly once after the parallel loop
-    completes (writing from many worker processes into the same file at the same
-    time is not safe). Per-instance artifacts with unique file names (decision
-    tree SVGs, discovery pattern caches) are still written directly from here,
-    since those paths don't collide across instances.
-    """
-    dataset_confs = ctx['dataset_confs']
     encoder = ctx['encoder']
     full_df = ctx['full_df']
     train_df = ctx['train_df']
-    test_df = ctx['test_df']
-    enc_ohe = ctx['enc_ohe']
     full_df_timestamps = ctx['full_df_timestamps']
-    test_df_alignment = ctx['test_df_alignment']
     predictive_model = ctx['predictive_model']
-    actual = ctx['actual']
     test_df_correct = ctx['test_df_correct']
     method = ctx['method']
     optimization = ctx['optimization']
@@ -372,6 +342,94 @@ def _process_test_instance_impl(x, CONF, dataset_name, ctx):
                                             dynamic_cols=dynamic_cols, timestamps=timestamps_query,
                                             support=support, adapted=adapted)
     time_cf = (datetime.now() - time_start).total_seconds()
+
+    return {
+        'synth_log': synth_log,
+        'x_eval': x_eval,
+        'label_list': label_list,
+        'time_cf': time_cf,
+        'query_instance': query_instance,
+        'case_id': case_id,
+        'output_path': output_path,
+    }
+
+
+def _process_instance_chain(x, CONF, dataset_name, ctx, method_chain):
+    """Run one instance through each method in `method_chain`, in order,
+    within a single worker task. Methods in the same chain share a
+    discovery_path/cache dir, so they must not run concurrently (see caller);
+    different chains/instances get their own worker and run in parallel.
+
+    The counterfactual neighborhood is generated ONCE here (encoding-independent)
+    and reused across every method in the chain, so the dominant `explain()` cost
+    is paid once per case instead of once per method.
+    Returns a list of (method, output) pairs, output being whatever
+    `_process_test_instance` returns (None on failure).
+    """
+    try:
+        neighborhood = _generate_neighborhood(x, CONF, ctx)
+    except Exception as error:
+        # The neighborhood is a prerequisite for every method in the chain, so if
+        # it fails, every method for this instance fails (logged once per method
+        # to keep failed_instances.csv semantics identical to the old per-method flow).
+        for method in method_chain:
+            _log_failed_instance(dataset_name, {**CONF, 'discovery_method': method}, x, error)
+        return [(method, None) for method in method_chain]
+    return [(method, _process_test_instance(x, {**CONF, 'discovery_method': method}, dataset_name, ctx, neighborhood))
+            for method in method_chain]
+
+
+def _process_test_instance(x, CONF, dataset_name, ctx, neighborhood):
+    """Resilient wrapper around `_process_test_instance_impl`: catches any
+    exception, logs it via `_log_failed_instance`, and returns None so
+    `run_all_methods_for_prefix` simply skips this instance instead of the whole
+    (dataset, prefix_length, discovery_method) run dying.
+    """
+    try:
+        return _process_test_instance_impl(x, CONF, dataset_name, ctx, neighborhood)
+    except Exception as error:
+        _log_failed_instance(dataset_name, CONF, x, error)
+        return None
+
+
+def _process_test_instance_impl(x, CONF, dataset_name, ctx, neighborhood):
+    """Run DiCE explanation + IMPresseD discovery + glass-box surrogate training
+    and evaluation for a single test instance.
+
+    Returns (results_row, x_eval_row, output_path) instead of writing the shared
+    per-dataset result CSVs directly, so `run_all_methods_for_prefix` can collect
+    every instance's row and write each CSV exactly once after the parallel loop
+    completes (writing from many worker processes into the same file at the same
+    time is not safe). Per-instance artifacts with unique file names (decision
+    tree SVGs, discovery pattern caches) are still written directly from here,
+    since those paths don't collide across instances.
+    """
+    # ctx fields used only for neighborhood generation (full_df, train_df,
+    # method, optimization, adapted, diversity, sparsity, proximity, support,
+    # model_path, full_df_timestamps) are consumed in `_generate_neighborhood`;
+    # only the fields below are needed for the discovery/encoding/surrogate step.
+    dataset_confs = ctx['dataset_confs']
+    encoder = ctx['encoder']
+    test_df = ctx['test_df']
+    enc_ohe = ctx['enc_ohe']
+    test_df_alignment = ctx['test_df_alignment']
+    predictive_model = ctx['predictive_model']
+    actual = ctx['actual']
+    timestamp = ctx['timestamp']
+    neighborhood_size = ctx['neighborhood_size']
+    dynamic_cols = ctx['dynamic_cols']
+    impressed_pipeline = ctx['impressed_pipeline']
+
+    # The counterfactual neighborhood is generated once per case in
+    # `_generate_neighborhood` and passed in here, then reused across every
+    # discovery method. Copy the mutable frames because the code below
+    # drops/renames columns on synth_log and appends fields to x_eval.
+    synth_log = neighborhood['synth_log'].copy()
+    x_eval = neighborhood['x_eval'].copy()
+    time_cf = neighborhood['time_cf']
+    query_instance = neighborhood['query_instance']
+    case_id = neighborhood['case_id']
+    output_path = neighborhood['output_path']
 
     logger.debug('RUN IMPRESSED DISCOVERY AND DECISION TREE PIPELINE')
     local_fidelity = None
@@ -826,7 +884,7 @@ def run_one_dataset_prefix(dataset, prefix_length, methods, run_tag, smoke_test,
     print(os.path.join('datasets', dataset, 'full.xes'))
     base_conf = {
         'data': os.path.join('datasets', dataset, 'full.xes'),
-        'train_val_test_split': [0.7, 0.15, 0.15],
+        'train_val_test_split': [0.7, 0.10, 0.20],
         'output': os.path.join('..', 'output_data'),
         'prefix_length_strategy': PrefixLengthStrategy.FIXED.value,
         'prefix_length': prefix_length,
@@ -873,11 +931,11 @@ if __name__ == '__main__':
        # 'BPIC11_f2':[10,15,20,25],
        #  'BPIC11_f3':[10,15,20,25],
        # 'BPIC11_f4':[10,15,20,25],
-       #   'bpic2012_O_ACCEPTED-COMPLETE': [20,25,30,35],
+        'bpic2012_O_ACCEPTED-COMPLETE': [15, 20, 25, 30],
        #  'bpic2012_O_CANCELLED-COMPLETE':[20,25,30,35],
        #   'bpic2012_O_DECLINED-COMPLETE':[20,25,30,35],
-        'sepsis_cases_1': [7, 9, 13, 16],
-       #  'sepsis_cases_2':[7,9,13,16],
+       #  'sepsis_cases_1': [7, 9, 13, 16],
+        'sepsis_cases_2': [7, 9, 13, 16],
        #  'sepsis_cases_4':[7,9,13,16],
        # 'BPIC17_O_ACCEPTED':[15,20,25,30],
        #   'BPIC17_O_CANCELLED':[15,20,25,30],
@@ -886,8 +944,9 @@ if __name__ == '__main__':
 
     }
     pipelines = [True]
-    methods = ['independent', 'independent_complex_index', 'dependent', 'dependent_True']
-
+    # methods = ['independent', 'independent_complex_index', 'dependent', 'dependent_True']
+    methods = ['dependent', 'dependent_True']
+    
     # Flatten to a list of independent (dataset, prefix_length) units of work —
     # each is a full, self-contained prepare + discovery pipeline that shares
     # no mutable state with any other pair, so they can run concurrently.
